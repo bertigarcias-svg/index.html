@@ -1,0 +1,1022 @@
+<!DOCTYPE html>
+<html lang="es" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+    <title>Gestor de Tareas Pendientes</title>
+
+    <!-- Meta tags PWA para iOS / Safari y Android -->
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="Mis Tareas">
+    <meta name="theme-color" content="#020617">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'system-ui', '-apple-system', 'sans-serif'],
+                    }
+                }
+            }
+        }
+    </script>
+
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+</head>
+<body class="bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100 font-sans antialiased transition-colors duration-200 min-h-screen pb-24 sm:pb-12">
+
+    <!-- Contenedor de notificaciones Toast -->
+    <div id="toast-container" class="fixed top-16 right-4 z-50 flex flex-col gap-2 pointer-events-none max-w-xs w-full"></div>
+
+    <!-- Modal de confirmación reutilizable (sin alert/confirm) -->
+    <div id="confirm-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-6 shadow-2xl">
+            <h3 id="confirm-title" class="text-lg font-bold text-slate-900 dark:text-white mb-2">Confirmar acción</h3>
+            <p id="confirm-message" class="text-sm text-slate-600 dark:text-slate-400 mb-6"></p>
+            <div class="flex justify-end gap-3">
+                <button id="btn-confirm-cancel" class="px-4 py-2.5 rounded-xl text-sm font-medium bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors">
+                    Cancelar
+                </button>
+                <button id="btn-confirm-ok" class="px-4 py-2.5 rounded-xl text-sm font-semibold bg-rose-600 hover:bg-rose-700 text-white transition-colors">
+                    Confirmar
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Gestión de Categorías -->
+    <div id="categories-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl max-h-[90vh] flex flex-col">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-extrabold text-slate-900 dark:text-white">Gestionar Categorías</h3>
+                <button id="btn-close-cat-modal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <!-- Formulario nueva categoría -->
+            <div class="space-y-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700/70 mb-4">
+                <div>
+                    <label for="new-cat-name" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Nombre de la nueva categoría</label>
+                    <input type="text" id="new-cat-name" maxlength="20" placeholder="Ej. Trabajo, Viajes, Salud..."
+                        class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div>
+                    <label class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1.5">Color distintivo</label>
+                    <div id="color-picker-grid" class="flex flex-wrap gap-2">
+                        <!-- Colores generados por JS -->
+                    </div>
+                </div>
+                <button id="btn-save-new-cat" class="w-full py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold transition-colors">
+                    + Añadir categoría
+                </button>
+            </div>
+
+            <!-- Lista de categorías existentes -->
+            <div class="overflow-y-auto space-y-2 flex-1 pr-1" id="modal-cat-list">
+                <!-- Generado por JS -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Edición de Tarea -->
+    <div id="edit-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-2xl">
+            <div class="flex items-center justify-between mb-4">
+                <h3 class="text-base font-extrabold text-slate-900 dark:text-white">Editar Tarea</h3>
+                <button id="btn-close-edit-modal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+
+            <div class="space-y-3.5">
+                <input type="hidden" id="edit-task-id">
+                <div>
+                    <label for="edit-task-title" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Tarea</label>
+                    <input type="text" id="edit-task-title" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2.5 text-sm font-medium text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div class="grid grid-cols-2 gap-3">
+                    <div>
+                        <label for="edit-task-date" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Fecha límite</label>
+                        <input type="date" id="edit-task-date" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <div>
+                        <label for="edit-task-category" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Categoría</label>
+                        <select id="edit-task-category" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"></select>
+                    </div>
+                </div>
+                <div>
+                    <label for="edit-task-priority" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Prioridad</label>
+                    <select id="edit-task-priority" class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <option value="normal">Normal</option>
+                        <option value="high">Alta (Destacada)</option>
+                    </select>
+                </div>
+                <div>
+                    <label for="edit-task-note" class="block text-xs font-semibold text-slate-600 dark:text-slate-400 mb-1">Nota breve (opcional)</label>
+                    <input type="text" id="edit-task-note" placeholder="Detalles adicionales..." class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3 py-2 text-sm text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+                <div class="flex justify-end gap-2 pt-2">
+                    <button id="btn-cancel-edit" class="px-4 py-2.5 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300">Cancelar</button>
+                    <button id="btn-save-edit" class="px-5 py-2.5 rounded-xl text-xs font-bold bg-indigo-600 hover:bg-indigo-700 text-white">Guardar cambios</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal de Copia de Seguridad / Opciones -->
+    <div id="backup-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/70 backdrop-blur-sm p-4">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-2xl max-w-sm w-full p-5 sm:p-6 shadow-2xl space-y-4">
+            <div class="flex items-center justify-between">
+                <h3 class="text-base font-extrabold text-slate-900 dark:text-white">Datos y Respaldo</h3>
+                <button id="btn-close-backup-modal" class="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+                Tus tareas se guardan automáticamente en este dispositivo. Puedes exportar una copia en JSON para pasarla a otro dispositivo.
+            </p>
+            <div class="space-y-2.5">
+                <button id="btn-export-json" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-indigo-50 hover:bg-indigo-100 dark:bg-indigo-950/50 dark:hover:bg-indigo-900/50 text-indigo-700 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800 transition-colors">
+                    Exportar copia de seguridad (.json)
+                </button>
+                <label class="block w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-800 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors text-center cursor-pointer">
+                    Importar copia de seguridad (.json)
+                    <input type="file" id="input-import-json" accept=".json" class="hidden">
+                </label>
+                <button id="btn-clear-completed" class="w-full py-2.5 px-4 rounded-xl text-xs font-bold bg-rose-50 hover:bg-rose-100 dark:bg-rose-950/40 dark:hover:bg-rose-900/40 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800 transition-colors">
+                    Limpiar todas las tareas completadas
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Cabecera fija superior -->
+    <header class="sticky top-0 z-30 bg-white/85 dark:bg-slate-950/85 backdrop-blur-md border-b border-slate-200 dark:border-slate-800">
+        <div class="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-2.5 min-w-0">
+                <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-500 to-violet-600 flex items-center justify-center text-white shadow-lg shadow-indigo-500/20 shrink-0">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
+                    </svg>
+                </div>
+                <div class="truncate">
+                    <h1 class="text-base font-extrabold tracking-tight text-slate-900 dark:text-white truncate">
+                        Mis Tareas
+                    </h1>
+                    <p id="header-date-text" class="text-[11px] text-slate-500 dark:text-slate-400 capitalize truncate"></p>
+                </div>
+            </div>
+
+            <div class="flex items-center gap-1.5 shrink-0">
+                <button id="btn-open-cat-modal" class="px-2.5 py-2 rounded-xl text-xs font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 border border-slate-200 dark:border-slate-700 transition-colors">
+                    Categorías
+                </button>
+                <button id="btn-open-backup-modal" aria-label="Respaldo y opciones" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-8l-4-4m0 0L8 8m4-4v12" />
+                    </svg>
+                </button>
+                <button id="btn-theme-toggle" aria-label="Cambiar tema" class="p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors">
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 hidden dark:block" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m9-9h-1M4 12H3m15.364 6.364l-.707-.707M6.343 6.343l-.707-.707m12.728 0l-.707.707M6.343 17.657l-.707.707M16 12a4 4 0 11-8 0 4 4 0 018 0z" />
+                    </svg>
+                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 block dark:hidden" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M20.354 15.354A9 9 0 018.646 3.646 9.003 9.003 0 0012 21a9.003 9.003 0 008.354-5.646z" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Contenido Principal -->
+    <main class="max-w-3xl mx-auto px-4 py-5 space-y-5">
+
+        <!-- 1. Panel de Resumen Superior Compacto -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl p-4 border border-slate-200 dark:border-slate-800 shadow-sm space-y-3">
+            <div class="flex items-center justify-between text-xs">
+                <span class="font-bold text-slate-700 dark:text-slate-300">Progreso general</span>
+                <span id="summary-pct" class="font-extrabold text-indigo-600 dark:text-indigo-400">0% completado</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                <div id="summary-progress-bar" class="h-full rounded-full bg-gradient-to-r from-indigo-500 to-emerald-500 transition-all duration-300" style="width: 0%"></div>
+            </div>
+            <div class="grid grid-cols-3 gap-2 pt-1">
+                <div class="rounded-xl bg-slate-50 dark:bg-slate-800/60 p-2.5 text-center border border-slate-200/70 dark:border-slate-700/50">
+                    <div id="kpi-pending" class="text-lg font-extrabold text-slate-900 dark:text-white leading-none">0</div>
+                    <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1">Pendientes</div>
+                </div>
+                <div class="rounded-xl bg-indigo-50/70 dark:bg-indigo-950/30 p-2.5 text-center border border-indigo-200/70 dark:border-indigo-900/50">
+                    <div id="kpi-today" class="text-lg font-extrabold text-indigo-600 dark:text-indigo-400 leading-none">0</div>
+                    <div class="text-[11px] font-medium text-indigo-600/80 dark:text-indigo-300/80 mt-1">Para hoy</div>
+                </div>
+                <div class="rounded-xl bg-rose-50/70 dark:bg-rose-950/30 p-2.5 text-center border border-rose-200/70 dark:border-rose-900/50">
+                    <div id="kpi-overdue" class="text-lg font-extrabold text-rose-600 dark:text-rose-400 leading-none">0</div>
+                    <div class="text-[11px] font-medium text-rose-600/80 dark:text-rose-300/80 mt-1">Vencidas</div>
+                </div>
+            </div>
+        </section>
+
+        <!-- 2. Formulario de Creación Rápida de Tareas -->
+        <section class="bg-white dark:bg-slate-900 rounded-2xl p-4 sm:p-5 border border-slate-200 dark:border-slate-800 shadow-sm">
+            <form id="add-task-form" class="space-y-3">
+                <div class="flex gap-2">
+                    <input type="text" id="input-title" required placeholder="¿Qué tienes pendiente? (ej. Comprar pollo, estudiar...)"
+                        class="flex-1 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-3.5 py-3 text-sm font-medium text-slate-900 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    <button type="submit" class="px-4 sm:px-5 py-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:scale-[0.98] text-white text-sm font-bold shadow-md shadow-indigo-600/20 transition-all shrink-0">
+                        Añadir
+                    </button>
+                </div>
+
+                <!-- Controles secundarios: Fecha, Categoría, Prioridad -->
+                <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                    <!-- Fecha + botones rápidos -->
+                    <div class="sm:col-span-6 flex flex-wrap items-center gap-1.5">
+                        <input type="date" id="input-date"
+                            class="flex-1 min-w-[130px] rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <button type="button" data-quick-date="today" class="quick-date-btn px-2.5 py-2 rounded-xl text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors">Hoy</button>
+                        <button type="button" data-quick-date="tomorrow" class="quick-date-btn px-2.5 py-2 rounded-xl text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 transition-colors">Mañana</button>
+                        <button type="button" data-quick-date="none" class="quick-date-btn px-2.5 py-2 rounded-xl text-[11px] font-bold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-500 dark:text-slate-400 border border-slate-200 dark:border-slate-700 transition-colors">Sin fecha</button>
+                    </div>
+
+                    <!-- Categoría -->
+                    <div class="sm:col-span-3">
+                        <select id="input-category" aria-label="Categoría"
+                            class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        </select>
+                    </div>
+
+                    <!-- Prioridad -->
+                    <div class="sm:col-span-3">
+                        <select id="input-priority" aria-label="Prioridad"
+                            class="w-full rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                            <option value="normal">Prioridad: Normal</option>
+                            <option value="high">Prioridad: Alta (!)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <!-- Nota opcional -->
+                <div>
+                    <input type="text" id="input-note" placeholder="Nota breve opcional (ej. llevar tupper, aula 14...)"
+                        class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 px-3 py-2 text-xs text-slate-700 dark:text-slate-300 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                </div>
+            </form>
+        </section>
+
+        <!-- 3. Barra de Categorías Desplazable -->
+        <section class="space-y-3">
+            <div id="category-filter-bar" class="flex items-center gap-2 overflow-x-auto pb-1">
+                <!-- Chips generados por JS -->
+            </div>
+
+            <!-- Pestañas de vista rápida + Buscador + Ordenación -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                <!-- Pestañas -->
+                <div class="inline-flex rounded-xl bg-slate-200/70 dark:bg-slate-900 p-1 border border-slate-200 dark:border-slate-800 self-start w-full sm:w-auto overflow-x-auto">
+                    <button data-view="pending" class="view-tab-btn flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Pendientes</button>
+                    <button data-view="today" class="view-tab-btn flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Hoy</button>
+                    <button data-view="completed" class="view-tab-btn flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Hechas</button>
+                    <button data-view="all" class="view-tab-btn flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold transition-all">Todas</button>
+                </div>
+
+                <!-- Buscador y Orden -->
+                <div class="flex items-center gap-2 w-full sm:w-auto">
+                    <div class="relative flex-1 sm:w-44">
+                        <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                        </svg>
+                        <input type="text" id="input-search" placeholder="Buscar..."
+                            class="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 pl-8 pr-3 py-2 text-xs text-slate-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                    </div>
+                    <select id="select-sort" aria-label="Ordenar tareas"
+                        class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs font-semibold text-slate-700 dark:text-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500">
+                        <option value="date">Fecha próxima</option>
+                        <option value="priority">Prioridad</option>
+                        <option value="created">Más recientes</option>
+                    </select>
+                </div>
+            </div>
+        </section>
+
+        <!-- 4. Lista de Tareas -->
+        <section id="tasks-list" class="space-y-2.5">
+            <!-- Tarjetas de tareas generadas por JS -->
+        </section>
+
+    </main>
+
+    <script>
+        (function () {
+            'use strict';
+
+            const STORAGE_KEY = 'mis_tareas_app_v1';
+
+            // Paleta de colores predefinida con clases Tailwind seguras
+            const COLOR_STYLES = {
+                indigo:  { dot: 'bg-indigo-500',  badge: 'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border-indigo-200 dark:border-indigo-800/60' },
+                emerald: { dot: 'bg-emerald-500', badge: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 border-emerald-200 dark:border-emerald-800/60' },
+                amber:   { dot: 'bg-amber-500',   badge: 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 border-amber-200 dark:border-amber-800/60' },
+                rose:    { dot: 'bg-rose-500',    badge: 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300 border-rose-200 dark:border-rose-800/60' },
+                sky:     { dot: 'bg-sky-500',     badge: 'bg-sky-100 text-sky-700 dark:bg-sky-950/70 dark:text-sky-300 border-sky-200 dark:border-sky-800/60' },
+                violet:  { dot: 'bg-violet-500',  badge: 'bg-violet-100 text-violet-700 dark:bg-violet-950/70 dark:text-violet-300 border-violet-200 dark:border-violet-800/60' },
+                teal:    { dot: 'bg-teal-500',    badge: 'bg-teal-100 text-teal-700 dark:bg-teal-950/70 dark:text-teal-300 border-teal-200 dark:border-teal-800/60' },
+                pink:    { dot: 'bg-pink-500',    badge: 'bg-pink-100 text-pink-700 dark:bg-pink-950/70 dark:text-pink-300 border-pink-200 dark:border-pink-800/60' }
+            };
+
+            const DEFAULT_CATEGORIES = [
+                { id: 'cat_uni',      name: 'Uni',      color: 'indigo',  system: true },
+                { id: 'cat_compras',  name: 'Compras',  color: 'amber',   system: true },
+                { id: 'cat_gimnasio', name: 'Gimnasio', color: 'emerald', system: true },
+                { id: 'cat_comida',   name: 'Comida',   color: 'rose',    system: true },
+                { id: 'cat_personal', name: 'Personal', color: 'sky',     system: true }
+            ];
+
+            // --- UTILIDADES DE FECHA ---
+            function toISODate(date) {
+                const y = date.getFullYear();
+                const m = String(date.getMonth() + 1).padStart(2, '0');
+                const d = String(date.getDate()).padStart(2, '0');
+                return `${y}-${m}-${d}`;
+            }
+
+            function offsetDateISO(daysOffset) {
+                const d = new Date();
+                d.setDate(d.getDate() + daysOffset);
+                return toISODate(d);
+            }
+
+            function formatFriendlyDate(iso) {
+                if (!iso) return '';
+                const today = offsetDateISO(0);
+                const tomorrow = offsetDateISO(1);
+                if (iso === today) return 'Hoy';
+                if (iso === tomorrow) return 'Mañana';
+                const [y, m, d] = iso.split('-');
+                const months = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
+                return `${parseInt(d, 10)} ${months[parseInt(m, 10) - 1]}`;
+            }
+
+            function getDefaultState() {
+                const now = Date.now();
+                return {
+                    theme: 'dark',
+                    categories: JSON.parse(JSON.stringify(DEFAULT_CATEGORIES)),
+                    tasks: [
+                        {
+                            id: 't_init_1',
+                            title: 'Repasar ejercicios de Química Analítica',
+                            date: offsetDateISO(0),
+                            categoryId: 'cat_uni',
+                            priority: 'high',
+                            note: 'Kjeldahl e índice de peróxidos',
+                            completed: false,
+                            createdAt: now - 4000
+                        },
+                        {
+                            id: 't_init_2',
+                            title: 'Comprar pechuga de pollo y verduras',
+                            date: offsetDateISO(0),
+                            categoryId: 'cat_compras',
+                            priority: 'normal',
+                            note: 'Carnicería y supermercado',
+                            completed: false,
+                            createdAt: now - 3000
+                        },
+                        {
+                            id: 't_init_3',
+                            title: 'Sesión de Empuje + 25 min cinta en pendiente',
+                            date: offsetDateISO(1),
+                            categoryId: 'cat_gimnasio',
+                            priority: 'normal',
+                            note: 'Anotar cargas en la app de sobrecarga',
+                            completed: false,
+                            createdAt: now - 2000
+                        },
+                        {
+                            id: 't_init_4',
+                            title: 'Preparar tuppers de batch cooking',
+                            date: offsetDateISO(2),
+                            categoryId: 'cat_comida',
+                            priority: 'normal',
+                            note: 'Arroz, pollo y verduras en airfryer',
+                            completed: false,
+                            createdAt: now - 1000
+                        }
+                    ]
+                };
+            }
+
+            // --- ESTADO ---
+            let state = loadState();
+            let activeCategory = 'all';
+            let activeView = 'pending'; // pending | today | completed | all
+            let searchQuery = '';
+            let sortBy = 'date';
+            let selectedNewCatColor = 'violet';
+            let confirmCallback = null;
+
+            function loadState() {
+                try {
+                    const raw = localStorage.getItem(STORAGE_KEY);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (parsed && Array.isArray(parsed.tasks) && Array.isArray(parsed.categories)) {
+                            return parsed;
+                        }
+                    }
+                } catch (e) {
+                    console.error('Error leyendo localStorage:', e);
+                }
+                return getDefaultState();
+            }
+
+            function saveState() {
+                try {
+                    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+                } catch (e) {
+                    console.error('Error guardando localStorage:', e);
+                }
+            }
+
+            // --- TOAST Y MODAL CONFIRMACIÓN ---
+            function showToast(msg, type = 'success') {
+                const container = document.getElementById('toast-container');
+                const el = document.createElement('div');
+                const cls = type === 'error'
+                    ? 'bg-rose-600 text-white'
+                    : type === 'info'
+                        ? 'bg-slate-800 text-white dark:bg-slate-700'
+                        : 'bg-emerald-600 text-white';
+                el.className = `${cls} px-4 py-2.5 rounded-xl shadow-lg text-xs font-bold transform transition-all duration-300 translate-y-2 opacity-0 pointer-events-auto`;
+                el.textContent = msg;
+                container.appendChild(el);
+                requestAnimationFrame(() => el.classList.remove('translate-y-2', 'opacity-0'));
+                setTimeout(() => {
+                    el.classList.add('translate-y-2', 'opacity-0');
+                    setTimeout(() => el.remove(), 300);
+                }, 2400);
+            }
+
+            function openConfirm(title, message, onOk) {
+                document.getElementById('confirm-title').textContent = title;
+                document.getElementById('confirm-message').textContent = message;
+                confirmCallback = onOk;
+                const modal = document.getElementById('confirm-modal');
+                modal.classList.remove('hidden');
+                modal.classList.add('flex');
+            }
+
+            function closeConfirm() {
+                const modal = document.getElementById('confirm-modal');
+                modal.classList.add('hidden');
+                modal.classList.remove('flex');
+                confirmCallback = null;
+            }
+
+            // --- TEMA ---
+            function applyTheme() {
+                if (state.theme === 'light') {
+                    document.documentElement.classList.remove('dark');
+                } else {
+                    document.documentElement.classList.add('dark');
+                }
+            }
+
+            // --- RENDERIZADO ---
+            function renderHeaderDate() {
+                const now = new Date();
+                const opts = { weekday: 'long', day: 'numeric', month: 'long' };
+                document.getElementById('header-date-text').textContent = now.toLocaleDateString('es-ES', opts);
+            }
+
+            function renderCategorySelects() {
+                const optionsHtml = state.categories.map(c => `<option value="${c.id}">${c.name}</option>`).join('');
+                const inputCat = document.getElementById('input-category');
+                const editCat = document.getElementById('edit-task-category');
+                const prevInput = inputCat.value;
+                inputCat.innerHTML = optionsHtml;
+                editCat.innerHTML = optionsHtml;
+                if (state.categories.some(c => c.id === prevInput)) {
+                    inputCat.value = prevInput;
+                }
+            }
+
+            function renderSummary() {
+                const todayISO = offsetDateISO(0);
+                const total = state.tasks.length;
+                const completed = state.tasks.filter(t => t.completed).length;
+                const pendingTasks = state.tasks.filter(t => !t.completed);
+                const todayPending = pendingTasks.filter(t => t.date === todayISO).length;
+                const overdue = pendingTasks.filter(t => t.date && t.date < todayISO).length;
+
+                const pct = total === 0 ? 0 : Math.round((completed / total) * 100);
+                document.getElementById('summary-pct').textContent = `${pct}% completado (${completed}/${total})`;
+                document.getElementById('summary-progress-bar').style.width = `${pct}%`;
+
+                document.getElementById('kpi-pending').textContent = pendingTasks.length;
+                document.getElementById('kpi-today').textContent = todayPending;
+                document.getElementById('kpi-overdue').textContent = overdue;
+            }
+
+            function renderCategoryFilterBar() {
+                const bar = document.getElementById('category-filter-bar');
+                const pendingAll = state.tasks.filter(t => !t.completed).length;
+
+                let html = `
+                    <button data-cat="all" class="cat-filter-btn shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                        activeCategory === 'all'
+                            ? 'bg-indigo-600 text-white border-indigo-600 shadow-sm'
+                            : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-indigo-500'
+                    }">
+                        <span>Todas</span>
+                        <span class="px-1.5 py-0.5 rounded-md text-[10px] ${activeCategory === 'all' ? 'bg-white/20 text-white' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}">${pendingAll}</span>
+                    </button>
+                `;
+
+                state.categories.forEach(cat => {
+                    const count = state.tasks.filter(t => !t.completed && t.categoryId === cat.id).length;
+                    const style = COLOR_STYLES[cat.color] || COLOR_STYLES.indigo;
+                    const isActive = activeCategory === cat.id;
+
+                    html += `
+                        <button data-cat="${cat.id}" class="cat-filter-btn shrink-0 flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-bold border transition-all ${
+                            isActive
+                                ? 'bg-slate-900 dark:bg-white text-white dark:text-slate-900 border-slate-900 dark:border-white shadow-sm'
+                                : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600'
+                        }">
+                            <span class="w-2 h-2 rounded-full ${style.dot}"></span>
+                            <span>${cat.name}</span>
+                            <span class="px-1.5 py-0.5 rounded-md text-[10px] ${isActive ? 'bg-white/20 dark:bg-slate-900/15' : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'}">${count}</span>
+                        </button>
+                    `;
+                });
+
+                bar.innerHTML = html;
+            }
+
+            function renderViewTabs() {
+                document.querySelectorAll('.view-tab-btn').forEach(btn => {
+                    const active = btn.dataset.view === activeView;
+                    btn.className = active
+                        ? 'view-tab-btn flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-bold bg-white dark:bg-slate-800 text-indigo-600 dark:text-indigo-400 shadow-sm transition-all'
+                        : 'view-tab-btn flex-1 sm:flex-none px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-all';
+                });
+            }
+
+            function renderTasksList() {
+                const container = document.getElementById('tasks-list');
+                const todayISO = offsetDateISO(0);
+                const q = searchQuery.trim().toLowerCase();
+
+                let filtered = state.tasks.filter(t => {
+                    if (activeCategory !== 'all' && t.categoryId !== activeCategory) return false;
+                    if (activeView === 'pending' && t.completed) return false;
+                    if (activeView === 'completed' && !t.completed) return false;
+                    if (activeView === 'today' && (t.completed || t.date !== todayISO)) return false;
+                    if (q) {
+                        const inTitle = t.title.toLowerCase().includes(q);
+                        const inNote = (t.note || '').toLowerCase().includes(q);
+                        if (!inTitle && !inNote) return false;
+                    }
+                    return true;
+                });
+
+                // Ordenación
+                filtered.sort((a, b) => {
+                    // En vista "Todas", poner pendientes primero
+                    if (activeView === 'all' && a.completed !== b.completed) {
+                        return a.completed ? 1 : -1;
+                    }
+                    if (sortBy === 'date') {
+                        if (!a.date && !b.date) return b.createdAt - a.createdAt;
+                        if (!a.date) return 1;
+                        if (!b.date) return -1;
+                        if (a.date !== b.date) return a.date.localeCompare(b.date);
+                        return (b.priority === 'high' ? 1 : 0) - (a.priority === 'high' ? 1 : 0);
+                    }
+                    if (sortBy === 'priority') {
+                        const pa = a.priority === 'high' ? 1 : 0;
+                        const pb = b.priority === 'high' ? 1 : 0;
+                        if (pa !== pb) return pb - pa;
+                        return b.createdAt - a.createdAt;
+                    }
+                    return b.createdAt - a.createdAt;
+                });
+
+                if (filtered.length === 0) {
+                    container.innerHTML = `
+                        <div class="bg-white dark:bg-slate-900 rounded-2xl p-8 border border-slate-200 dark:border-slate-800 text-center space-y-2">
+                            <div class="w-12 h-12 rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 flex items-center justify-center mx-auto">
+                                <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                    <path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+                                </svg>
+                            </div>
+                            <p class="text-sm font-bold text-slate-700 dark:text-slate-300">No hay tareas en esta vista</p>
+                            <p class="text-xs text-slate-500 dark:text-slate-400">Añade una nueva tarea arriba o cambia el filtro seleccionado.</p>
+                        </div>
+                    `;
+                    return;
+                }
+
+                container.innerHTML = filtered.map(task => {
+                    const cat = state.categories.find(c => c.id === task.categoryId) || { name: 'General', color: 'indigo' };
+                    const style = COLOR_STYLES[cat.color] || COLOR_STYLES.indigo;
+                    const isOverdue = !task.completed && task.date && task.date < todayISO;
+                    const isToday = task.date === todayISO;
+
+                    let dateBadge = '';
+                    if (task.date) {
+                        if (isOverdue) {
+                            dateBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60">Vencida · ${formatFriendlyDate(task.date)}</span>`;
+                        } else if (isToday && !task.completed) {
+                            dateBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-bold bg-indigo-100 text-indigo-700 dark:bg-indigo-950/70 dark:text-indigo-300 border border-indigo-200 dark:border-indigo-800/60">Hoy</span>`;
+                        } else {
+                            dateBadge = `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400">${formatFriendlyDate(task.date)}</span>`;
+                        }
+                    }
+
+                    const priorityBadge = task.priority === 'high' && !task.completed
+                        ? `<span class="px-2 py-0.5 rounded-lg text-[10px] font-extrabold uppercase bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 border border-amber-200 dark:border-amber-800/60">Alta</span>`
+                        : '';
+
+                    return `
+                        <div class="group bg-white dark:bg-slate-900 rounded-2xl p-3.5 sm:p-4 border ${isOverdue ? 'border-rose-300 dark:border-rose-900/70' : 'border-slate-200 dark:border-slate-800'} shadow-sm flex items-start gap-3 transition-all ${task.completed ? 'opacity-60' : ''}">
+                            <!-- Casilla de tachado -->
+                            <button type="button" data-toggle-id="${task.id}" aria-label="Marcar tarea"
+                                class="btn-toggle-task mt-0.5 w-6 h-6 rounded-lg border-2 flex items-center justify-center shrink-0 transition-all ${
+                                    task.completed
+                                        ? 'bg-emerald-500 border-emerald-500 text-white'
+                                        : 'border-slate-300 dark:border-slate-600 hover:border-indigo-500 bg-slate-50 dark:bg-slate-800'
+                                }">
+                                ${task.completed ? '<svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="3"><path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" /></svg>' : ''}
+                            </button>
+
+                            <!-- Contenido -->
+                            <div class="flex-1 min-w-0">
+                                <div class="text-sm font-semibold text-slate-900 dark:text-white break-words transition-all ${task.completed ? 'line-through text-slate-400 dark:text-slate-500' : ''}">
+                                    ${escapeHtml(task.title)}
+                                </div>
+                                ${task.note ? `<p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 break-words ${task.completed ? 'line-through' : ''}">${escapeHtml(task.note)}</p>` : ''}
+                                <div class="flex flex-wrap items-center gap-1.5 mt-2">
+                                    <span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-lg text-[11px] font-bold border ${style.badge}">
+                                        <span class="w-1.5 h-1.5 rounded-full ${style.dot}"></span>
+                                        ${escapeHtml(cat.name)}
+                                    </span>
+                                    ${dateBadge}
+                                    ${priorityBadge}
+                                </div>
+                            </div>
+
+                            <!-- Acciones: Editar y Borrar -->
+                            <div class="flex items-center gap-1 shrink-0">
+                                <button type="button" data-edit-id="${task.id}" aria-label="Editar tarea"
+                                    class="btn-edit-task p-1.5 rounded-lg text-slate-400 hover:text-indigo-600 dark:hover:text-indigo-400 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536m-2.036-5.036a2.5 2.5 0 113.536 3.536L6.5 21.036H3v-3.572L16.732 3.732z" />
+                                    </svg>
+                                </button>
+                                <button type="button" data-delete-id="${task.id}" aria-label="Eliminar tarea"
+                                    class="btn-delete-task p-1.5 rounded-lg text-slate-400 hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 transition-colors">
+                                    <svg xmlns="http://www.w3.org/2000/svg" class="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+                                        <path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
+                                    </svg>
+                                </button>
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            function renderCategoriesModal() {
+                const colorGrid = document.getElementById('color-picker-grid');
+                colorGrid.innerHTML = Object.keys(COLOR_STYLES).map(c => {
+                    const active = c === selectedNewCatColor;
+                    return `<button type="button" data-color="${c}" class="color-pick-btn w-7 h-7 rounded-full ${COLOR_STYLES[c].dot} transition-transform ${active ? 'ring-2 ring-offset-2 ring-slate-900 dark:ring-white dark:ring-offset-slate-900 scale-110' : 'opacity-75 hover:opacity-100'}"></button>`;
+                }).join('');
+
+                const list = document.getElementById('modal-cat-list');
+                list.innerHTML = state.categories.map(cat => {
+                    const style = COLOR_STYLES[cat.color] || COLOR_STYLES.indigo;
+                    return `
+                        <div class="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60">
+                            <div class="flex items-center gap-2.5">
+                                <span class="w-3 h-3 rounded-full ${style.dot}"></span>
+                                <span class="text-sm font-semibold text-slate-800 dark:text-slate-200">${escapeHtml(cat.name)}</span>
+                            </div>
+                            ${cat.system
+                                ? '<span class="text-[11px] text-slate-400 font-medium">Predefinida</span>'
+                                : `<button type="button" data-del-cat="${cat.id}" class="btn-del-cat px-2.5 py-1 rounded-lg text-xs font-bold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40">Eliminar</button>`
+                            }
+                        </div>
+                    `;
+                }).join('');
+            }
+
+            function escapeHtml(str) {
+                return String(str)
+                    .replace(/&/g, '&amp;')
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;');
+            }
+
+            function renderAll() {
+                renderCategorySelects();
+                renderSummary();
+                renderCategoryFilterBar();
+                renderViewTabs();
+                renderTasksList();
+                saveState();
+            }
+
+            // --- EVENTOS ---
+            function bindEvents() {
+                // Tema
+                document.getElementById('btn-theme-toggle').addEventListener('click', () => {
+                    state.theme = state.theme === 'dark' ? 'light' : 'dark';
+                    applyTheme();
+                    saveState();
+                });
+
+                // Botones rápidos de fecha
+                document.querySelectorAll('.quick-date-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        const mode = btn.dataset.quickDate;
+                        const input = document.getElementById('input-date');
+                        if (mode === 'today') input.value = offsetDateISO(0);
+                        else if (mode === 'tomorrow') input.value = offsetDateISO(1);
+                        else input.value = '';
+                    });
+                });
+
+                // Añadir tarea
+                document.getElementById('add-task-form').addEventListener('submit', (e) => {
+                    e.preventDefault();
+                    const title = document.getElementById('input-title').value.trim();
+                    if (!title) return;
+
+                    const newTask = {
+                        id: `t_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+                        title,
+                        date: document.getElementById('input-date').value || '',
+                        categoryId: document.getElementById('input-category').value,
+                        priority: document.getElementById('input-priority').value,
+                        note: document.getElementById('input-note').value.trim(),
+                        completed: false,
+                        createdAt: Date.now()
+                    };
+
+                    state.tasks.unshift(newTask);
+                    document.getElementById('input-title').value = '';
+                    document.getElementById('input-note').value = '';
+                    document.getElementById('input-priority').value = 'normal';
+                    renderAll();
+                    showToast('Tarea añadida');
+                });
+
+                // Filtro por categoría
+                document.getElementById('category-filter-bar').addEventListener('click', (e) => {
+                    const btn = e.target.closest('.cat-filter-btn');
+                    if (!btn) return;
+                    activeCategory = btn.dataset.cat;
+                    renderCategoryFilterBar();
+                    renderTasksList();
+                });
+
+                // Pestañas de vista
+                document.querySelectorAll('.view-tab-btn').forEach(btn => {
+                    btn.addEventListener('click', () => {
+                        activeView = btn.dataset.view;
+                        renderViewTabs();
+                        renderTasksList();
+                    });
+                });
+
+                // Buscador y ordenación
+                document.getElementById('input-search').addEventListener('input', (e) => {
+                    searchQuery = e.target.value;
+                    renderTasksList();
+                });
+
+                document.getElementById('select-sort').addEventListener('change', (e) => {
+                    sortBy = e.target.value;
+                    renderTasksList();
+                });
+
+                // Acciones en la lista de tareas (Tachar, Editar, Borrar)
+                document.getElementById('tasks-list').addEventListener('click', (e) => {
+                    const toggleBtn = e.target.closest('.btn-toggle-task');
+                    if (toggleBtn) {
+                        const task = state.tasks.find(t => t.id === toggleBtn.dataset.toggleId);
+                        if (task) {
+                            task.completed = !task.completed;
+                            renderAll();
+                            showToast(task.completed ? '¡Tarea completada!' : 'Tarea marcada como pendiente', task.completed ? 'success' : 'info');
+                        }
+                        return;
+                    }
+
+                    const editBtn = e.target.closest('.btn-edit-task');
+                    if (editBtn) {
+                        const task = state.tasks.find(t => t.id === editBtn.dataset.editId);
+                        if (task) {
+                            document.getElementById('edit-task-id').value = task.id;
+                            document.getElementById('edit-task-title').value = task.title;
+                            document.getElementById('edit-task-date').value = task.date || '';
+                            document.getElementById('edit-task-category').value = task.categoryId;
+                            document.getElementById('edit-task-priority').value = task.priority || 'normal';
+                            document.getElementById('edit-task-note').value = task.note || '';
+                            const m = document.getElementById('edit-modal');
+                            m.classList.remove('hidden');
+                            m.classList.add('flex');
+                        }
+                        return;
+                    }
+
+                    const delBtn = e.target.closest('.btn-delete-task');
+                    if (delBtn) {
+                        const id = delBtn.dataset.deleteId;
+                        state.tasks = state.tasks.filter(t => t.id !== id);
+                        renderAll();
+                        showToast('Tarea eliminada', 'info');
+                    }
+                });
+
+                // Modal Edición
+                const closeEdit = () => {
+                    const m = document.getElementById('edit-modal');
+                    m.classList.add('hidden');
+                    m.classList.remove('flex');
+                };
+                document.getElementById('btn-close-edit-modal').addEventListener('click', closeEdit);
+                document.getElementById('btn-cancel-edit').addEventListener('click', closeEdit);
+                document.getElementById('btn-save-edit').addEventListener('click', () => {
+                    const id = document.getElementById('edit-task-id').value;
+                    const title = document.getElementById('edit-task-title').value.trim();
+                    if (!title) {
+                        showToast('El nombre de la tarea no puede estar vacío', 'error');
+                        return;
+                    }
+                    const task = state.tasks.find(t => t.id === id);
+                    if (task) {
+                        task.title = title;
+                        task.date = document.getElementById('edit-task-date').value || '';
+                        task.categoryId = document.getElementById('edit-task-category').value;
+                        task.priority = document.getElementById('edit-task-priority').value;
+                        task.note = document.getElementById('edit-task-note').value.trim();
+                        renderAll();
+                        showToast('Cambios guardados');
+                    }
+                    closeEdit();
+                });
+
+                // Modal Categorías
+                const catModal = document.getElementById('categories-modal');
+                document.getElementById('btn-open-cat-modal').addEventListener('click', () => {
+                    renderCategoriesModal();
+                    catModal.classList.remove('hidden');
+                    catModal.classList.add('flex');
+                });
+                document.getElementById('btn-close-cat-modal').addEventListener('click', () => {
+                    catModal.classList.add('hidden');
+                    catModal.classList.remove('flex');
+                });
+
+                document.getElementById('color-picker-grid').addEventListener('click', (e) => {
+                    const btn = e.target.closest('.color-pick-btn');
+                    if (!btn) return;
+                    selectedNewCatColor = btn.dataset.color;
+                    renderCategoriesModal();
+                });
+
+                document.getElementById('btn-save-new-cat').addEventListener('click', () => {
+                    const name = document.getElementById('new-cat-name').value.trim();
+                    if (!name) {
+                        showToast('Escribe un nombre para la categoría', 'error');
+                        return;
+                    }
+                    state.categories.push({
+                        id: `cat_${Date.now()}`,
+                        name,
+                        color: selectedNewCatColor,
+                        system: false
+                    });
+                    document.getElementById('new-cat-name').value = '';
+                    renderCategoriesModal();
+                    renderAll();
+                    showToast(`Categoría "${name}" añadida`);
+                });
+
+                document.getElementById('modal-cat-list').addEventListener('click', (e) => {
+                    const btn = e.target.closest('.btn-del-cat');
+                    if (!btn) return;
+                    const catId = btn.dataset.delCat;
+                    state.categories = state.categories.filter(c => c.id !== catId);
+                    // Reasignar tareas de esa categoría a Personal
+                    state.tasks.forEach(t => {
+                        if (t.categoryId === catId) t.categoryId = 'cat_personal';
+                    });
+                    if (activeCategory === catId) activeCategory = 'all';
+                    renderCategoriesModal();
+                    renderAll();
+                    showToast('Categoría eliminada', 'info');
+                });
+
+                // Modal Backup / Opciones
+                const backupModal = document.getElementById('backup-modal');
+                const closeBackup = () => {
+                    backupModal.classList.add('hidden');
+                    backupModal.classList.remove('flex');
+                };
+                document.getElementById('btn-open-backup-modal').addEventListener('click', () => {
+                    backupModal.classList.remove('hidden');
+                    backupModal.classList.add('flex');
+                });
+                document.getElementById('btn-close-backup-modal').addEventListener('click', closeBackup);
+
+                document.getElementById('btn-export-json').addEventListener('click', () => {
+                    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = `mis_tareas_${offsetDateISO(0)}.json`;
+                    document.body.appendChild(a);
+                    a.click();
+                    a.remove();
+                    URL.revokeObjectURL(url);
+                    showToast('Copia de seguridad descargada');
+                });
+
+                document.getElementById('input-import-json').addEventListener('change', (e) => {
+                    const file = e.target.files[0];
+                    if (!file) return;
+                    const reader = new FileReader();
+                    reader.onload = (ev) => {
+                        try {
+                            const imported = JSON.parse(ev.target.result);
+                            if (imported && Array.isArray(imported.tasks) && Array.isArray(imported.categories)) {
+                                state = imported;
+                                applyTheme();
+                                renderAll();
+                                closeBackup();
+                                showToast('Tareas importadas correctamente');
+                            } else {
+                                showToast('Archivo JSON no válido', 'error');
+                            }
+                        } catch {
+                            showToast('Error al leer el archivo', 'error');
+                        }
+                    };
+                    reader.readAsText(file);
+                    e.target.value = '';
+                });
+
+                document.getElementById('btn-clear-completed').addEventListener('click', () => {
+                    const doneCount = state.tasks.filter(t => t.completed).length;
+                    if (doneCount === 0) {
+                        showToast('No hay tareas completadas para limpiar', 'info');
+                        return;
+                    }
+                    closeBackup();
+                    openConfirm('Limpiar completadas', `¿Eliminar las ${doneCount} tareas ya completadas?`, () => {
+                        state.tasks = state.tasks.filter(t => !t.completed);
+                        renderAll();
+                        showToast('Tareas completadas eliminadas', 'info');
+                    });
+                });
+
+                // Modal confirmación
+                document.getElementById('btn-confirm-cancel').addEventListener('click', closeConfirm);
+                document.getElementById('btn-confirm-ok').addEventListener('click', () => {
+                    if (confirmCallback) confirmCallback();
+                    closeConfirm();
+                });
+            }
+
+            // --- INICIALIZACIÓN ---
+            window.addEventListener('DOMContentLoaded', () => {
+                applyTheme();
+                renderHeaderDate();
+                document.getElementById('input-date').value = offsetDateISO(0);
+                bindEvents();
+                renderAll();
+            });
+        })();
+    </script>
+</body>
+</html>
